@@ -3,15 +3,13 @@
 import logging
 import os
 from threading import Lock
-from typing import TYPE_CHECKING
 
 import requests
+
 from localstack import config
 from localstack.extensions.api import Extension, http
 from localstack.pro.core import config as pro_config
-
-if TYPE_CHECKING:
-    from localstack.pro.core.services.bedrock.backends import Ollama
+from localstack_bedrock_mantle.ollama import OllamaServer
 
 LOG = logging.getLogger(__name__)
 
@@ -19,7 +17,7 @@ LOG = logging.getLogger(__name__)
 class OllamaProxyHandler(http.ProxyHandler):
     """Ensure models requested through the OpenAI API are available before forwarding."""
 
-    def __init__(self, ollama: "Ollama"):
+    def __init__(self, ollama: OllamaServer):
         super().__init__(forward_base_url=f"http://{ollama.host}:{ollama.port}")
         self.ollama = ollama
         self._pull_lock = Lock()
@@ -62,8 +60,10 @@ class BedrockMantleExtension(Extension):
     region = "us-east-1"
     """Default region segment used in the Mantle hostname."""
 
+    ollama: OllamaServer | None
+
     def __init__(self):
-        self.ollama: "Ollama | None" = None
+        self.ollama = None
 
     @property
     def lambda_base_url(self) -> str:
@@ -85,9 +85,8 @@ class BedrockMantleExtension(Extension):
 
     def on_platform_start(self):
         # Import lazily so the extension can be discovered before LocalStack Pro modules are loaded.
-        from localstack.pro.core.services.bedrock.backends import Ollama
 
-        self.ollama = Ollama()
+        self.ollama = OllamaServer()
         LOG.info("starting Ollama for the Bedrock Mantle emulator")
         self.ollama.start()
 
